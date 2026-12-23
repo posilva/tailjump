@@ -153,7 +153,7 @@ doctor() {
 cmd=${1:-help}
 [ "$#" -eq 0 ] || shift
 case $cmd in
-    help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|shell|jump|ssh|ssh-setup|version|update|uninstall}' ;;
+    help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|tailscale|shell|jump|ssh|ssh-setup|version|update|uninstall}' ;;
     version) if "$installed"; then cat "$APP/VERSION"; else echo 'development checkout'; fi ;;
     update|uninstall)
         if ! "$installed"; then echo 'Checkout mode: update with Git; uninstall does not remove checkouts.' >&2; exit 1; fi
@@ -198,6 +198,9 @@ case $cmd in
             status) compose ps "$@" ;;
             logs) compose logs "$@" ;;
             login) compose exec tailscale tailscale up --accept-dns=false "$@" ;;
+            tailscale)
+                if [ -t 0 ] && [ -t 1 ]; then compose exec tailscale tailscale "$@"
+                else compose exec -T tailscale tailscale "$@"; fi ;;
             shell) compose exec --user tailjump -e HOME=/home/tailjump tailscale sh -l "$@" ;;
             jump)
                 [ "$#" -gt 0 ] || { echo 'Usage: tailjump jump [ssh-options] user@host' >&2; exit 2; }

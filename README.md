@@ -54,6 +54,7 @@ Setup removes stale local host keys only after verifying the running container a
 
 ```sh
 tailjump info         # settings, Tailscale version, IP and container status
+tailjump tailscale status  # run Tailscale CLI commands in the container
 tailjump status
 tailjump logs         # add -f to follow
 tailjump down         # removes container, keeps volumes
