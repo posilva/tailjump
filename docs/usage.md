@@ -4,7 +4,7 @@
 
 The installer downloads application files from GitHub at a resolved commit. `main` is the default; use `sh install-tailjump.sh install --version v1.2.3` for an existing tag or specify a full commit SHA. Trust depends on GitHub and the selected commit. Rerunning the installer checks for updates and asks before applying changes. `tailjump update --list` shows the latest ten commits (requires Git); use `tailjump update --version COMMIT` to move to a listed commit. Update previews include commit messages when Git is available. Older versions may not support your current configuration or persistent data; reverting the app does not reverse data changes or pin the Tailscale image.
 
-The application is stored under `${XDG_DATA_HOME:-$HOME/.local/share}/tailjump` and the command link under `${TAILJUMP_BIN_DIR:-$HOME/.local/bin}`. Configuration is separate, under `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump`. The installer doesn't edit shell configuration; add the bin directory to PATH yourself if needed.
+The application is stored under `${XDG_DATA_HOME:-$HOME/.local/share}/tailjump` and the command link under `${TAILJUMP_BIN_DIR:-$HOME/.local/bin}`. Configuration is separate, under `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump`. The installer does not change PATH; add the bin directory yourself if needed. It offers to enable completion with your consent.
 
 After login, Tailjump detects the MagicDNS suffix and saves it if the setting is empty. If detection is unavailable, set `TAILJUMP_DNS_SUFFIX` in `settings` to the name from the Tailscale admin console DNS page, without a leading dot or device name. The device name and local SSH port can also be changed there. Run `tailjump up` after editing. The `config.example` file documents the available settings.
 
@@ -21,7 +21,7 @@ eval "$(tailjump completion zsh)"
 eval "$(tailjump completion bash)"
 ```
 
-For future shells, add the appropriate line to `~/.zshrc` or `~/.bashrc` after adding Tailjump to PATH. The installer does not change shell startup files. Device completion requires the container to be running and connected.
+For future shells, add the appropriate line to `~/.zshrc` or `~/.bashrc` after adding Tailjump to PATH. A Bash login shell must also be configured to read `~/.bashrc`. The installer offers to add a guarded completion line to your shell startup file only if you agree. Uninstall leaves this harmless line in place; remove it manually if desired. Device completion requires the container to be running and connected.
 
 ## SSH access
 

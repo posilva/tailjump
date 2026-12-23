@@ -16,6 +16,7 @@ source_url=$DEFAULT_SOURCE
 version=main
 list=false
 action=${1:-install}
+requested_action=$action
 [ "$#" -eq 0 ] || shift
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -26,6 +27,38 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 managed_link() { [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$DATA/current/tailjump" ]; }
+offer_completion() {
+    [ "$requested_action" = install ] && [ -t 0 ] && [ -t 1 ] || return 0
+    shell_name=${SHELL:-}
+    shell_name=${shell_name##*/}
+    case $shell_name in
+        zsh) startup_file=${ZDOTDIR:-$HOME}/.zshrc ;;
+        bash) startup_file=$HOME/.bashrc ;;
+        *) echo 'Shell not detected; see the usage guide to enable completion.'; return 0 ;;
+    esac
+    if [ -f "$startup_file" ] && grep -Eq "^[[:space:]]*[^#[:space:]].*tailjump[[:space:]]+completion[[:space:]]+$shell_name" "$startup_file"; then
+        echo "Tailjump completion is already configured in $startup_file."
+        return 0
+    fi
+    if ! "$LINK" completion "$shell_name" >/dev/null 2>&1; then
+        echo 'Installed version does not support shell completion.'
+        return 0
+    fi
+    completion_line="command -v tailjump >/dev/null 2>&1 && eval \"\$(tailjump completion $shell_name)\""
+    echo "To enable $shell_name completion, add this line to $startup_file:"
+    printf '  %s\n' "$completion_line"
+    printf 'Add this line? [y/N] '
+    IFS= read -r answer || answer=
+    case $answer in y|Y|yes|YES) ;; *) echo 'Shell configuration unchanged.'; return 0 ;; esac
+    if {
+        if [ -s "$startup_file" ] && [ "$(tail -c 1 "$startup_file" | wc -l | tr -d ' ')" = 0 ]; then printf '\n'; fi
+        printf '%s\n' "$completion_line"
+    } >> "$startup_file"; then
+        echo "Added completion to $startup_file. Start a shell that reads it, or run: eval \"\$(tailjump completion $shell_name)\""
+    else
+        echo "Could not write $startup_file; add the line shown above manually." >&2
+    fi
+}
 if "$list" && [ "$action" != update ]; then echo 'Use --list with update.' >&2; exit 1; fi
 case $action in
     uninstall)
@@ -149,6 +182,7 @@ if [ "$action" = update ]; then
     if is_sha "$revision" && [ "$current_revision" = "$revision" ] && [ "$current_source" = "$source_url" ]; then
         printf '%s%s%s\n' "$green" "Tailjump is already up to date: $current" "$reset"
         echo "Commit: $current_message"
+        offer_completion
         exit 0
     fi
     printf '%sInstalled%s: %s\n' "$cyan" "$reset" "$current"
@@ -224,3 +258,4 @@ target=
 linked=false
 case :$PATH: in *:"$BIN":*) ;; *) echo "Add $BIN to PATH yourself, or invoke $LINK directly." ;; esac
 printf '%sInstalled %s.%s Run tailjump up to apply it.\n' "$green" "$version" "$reset"
+offer_completion

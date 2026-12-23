@@ -47,4 +47,4 @@ tailjump update --version COMMIT  # move to a selected commit
 tailjump down                 # stop; preserve data
 ```
 
-For tab completion, see [shell setup](docs/usage.md#shell-completion). State, SSH host keys and the jump-box home survive container recreation. See the [usage guide](docs/usage.md) for authentication, configuration, uninstall and deleting data, or [troubleshooting](docs/troubleshooting.md) for common problems.
+The installer can enable tab completion with your consent; see [shell setup](docs/usage.md#shell-completion). State, SSH host keys and the jump-box home survive container recreation. See the [usage guide](docs/usage.md) for authentication, configuration, uninstall and deleting data, or [troubleshooting](docs/troubleshooting.md) for common problems.
