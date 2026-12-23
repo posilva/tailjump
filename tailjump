@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+import os
+import errno
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+APP = Path(__file__).resolve().parent
+INSTALLED = (APP / 'VERSION').exists()
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'tailjump' if INSTALLED else APP / 'config'
+SETTINGS = CONFIG / 'settings'
+
+def settings():
+    values = {'TAILJUMP_HOSTNAME': 'tailjump', 'TAILJUMP_PORT': '2222', 'TAILJUMP_DNS_SUFFIX': ''}
+    if SETTINGS.exists():
+        for line in SETTINGS.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'): continue
+            if '=' not in line: raise ValueError('Invalid setting: ' + line)
+            key, value = line.split('=', 1)
+            if key not in values: raise ValueError('Unknown setting: ' + key)
+            values[key] = value.strip()
+    port = values['TAILJUMP_PORT']
+    if not port.isdigit() or not 1 <= int(port) <= 65535: raise ValueError('TAILJUMP_PORT must be 1–65535')
+    hostname = values['TAILJUMP_HOSTNAME']
+    if not re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?', hostname): raise ValueError('Invalid TAILJUMP_HOSTNAME')
+    suffix = values['TAILJUMP_DNS_SUFFIX']
+    if suffix and (len(suffix) > 253 or any(not re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?', x) for x in suffix.split('.'))): raise ValueError('Invalid TAILJUMP_DNS_SUFFIX')
+    return values
+
+def compose(args, values):
+    env = os.environ.copy()
+    env.update(values, TAILJUMP_CONFIG_DIR=str(CONFIG))
+    return subprocess.call(['docker', 'compose', '--project-name', 'tailjump', '-f', str(APP / 'compose.yaml'), *args], env=env, cwd=APP)
+
+def prepare(values):
+    CONFIG.mkdir(parents=True, exist_ok=True, mode=0o700)
+    suffix = values['TAILJUMP_DNS_SUFFIX']
+    (CONFIG / 'resolv.conf').write_text('nameserver 100.100.100.100\n' + ('search ' + suffix + '\n' if suffix else ''))
+
+def ssh_setup():
+    key = Path.home() / '.ssh' / 'tailjump_ed25519'
+    public = key.with_name(key.name + '.pub')
+    key.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_exists = key.exists() or key.is_symlink()
+    public_exists = public.exists() or public.is_symlink()
+    if private_exists != public_exists:
+        raise ValueError(f'Incomplete key pair at {key}; resolve it before continuing')
+    if not private_exists:
+        if not sys.stdin.isatty():
+            raise ValueError('Key generation requires an interactive terminal for the passphrase')
+        print(f'Creating a dedicated host SSH key at {key}. Choose a passphrase when prompted.', flush=True)
+        result = subprocess.call(['ssh-keygen', '-t', 'ed25519', '-f', str(key)])
+        if result: return result
+        print(f'Created host key: {key}')
+    else:
+        print(f'Reused host key: {key}')
+    public_text = public.read_text().strip()
+    fingerprint = subprocess.run(['ssh-keygen', '-lf', str(public)], capture_output=True, text=True)
+    if fingerprint.returncode:
+        raise ValueError(f'Invalid public key: {public}')
+    print(f'Public key: {public}\nFingerprint: {fingerprint.stdout.strip()}')
+    CONFIG.mkdir(parents=True, exist_ok=True, mode=0o700)
+    authorized = CONFIG / 'authorized_keys'
+    previous = authorized.read_text() if authorized.exists() else ''
+    fields = public_text.split()[:2]
+    if not any(all(part in line.split() for part in fields) for line in previous.splitlines()):
+        with authorized.open('a') as output:
+            if previous and not previous.endswith('\n'): output.write('\n')
+            output.write(public_text + '\n')
+        print(f'Added public key to {authorized}')
+    else:
+        print(f'Public key already present in {authorized}')
+    print('Run tailjump up to apply the authorized keys, then tailjump ssh.')
+    return 0
+
+def ssh_identity():
+    authorized = CONFIG / 'authorized_keys'
+    if not authorized.is_file(): return None
+    lines = [line.split() for line in authorized.read_text().splitlines()]
+    for public in sorted((Path.home() / '.ssh').glob('*.pub')):
+        try:
+            fields = public.read_text().split()[:2]
+            private = public.with_name(public.name[:-4])
+            if len(fields) == 2 and private.is_file() and any(all(part in line for part in fields) for line in lines):
+                return str(private)
+        except OSError:
+            continue
+    return None
+
+def doctor(values):
+    failed = False
+    def check(ok, message, remedy, warning=False):
+        nonlocal failed
+        print(('PASS' if ok else 'WARN' if warning else 'FAIL') + ': ' + message + ('' if ok else ' — ' + remedy))
+        if not ok and not warning: failed = True
+    check(sys.platform.startswith(('darwin', 'linux')), 'OS and architecture: ' + sys.platform + ' ' + os.uname().machine, 'Use Docker Desktop on macOS or Docker Engine on Linux')
+    docker = shutil.which('docker')
+    check(bool(docker), 'Docker CLI', 'Install Docker')
+    if docker:
+        for args, name, remedy in [(['docker','info'], 'Docker daemon', 'Start Docker and grant your user access'), (['docker','compose','version'], 'Docker Compose', 'Install the Compose plugin')]:
+            p = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            check(p.returncode == 0, name, remedy)
+        print('WARN: TUN and NET_ADMIN require a container runtime check; run tailjump up on a compatible Docker host')
+        print('WARN: Image availability is unknown; starting may pull images')
+    check(bool(shutil.which('ssh')), 'Host SSH client', 'Use tailjump shell', True)
+    check((CONFIG / 'authorized_keys').is_file() and (CONFIG / 'authorized_keys').stat().st_size > 0, 'Jump-box authorized public key', 'Configure a public key or use tailjump shell', True)
+    check(bool(values['TAILJUMP_DNS_SUFFIX']), 'MagicDNS suffix', 'Set TAILJUMP_DNS_SUFFIX for short names', True)
+    with socket.socket() as sock:
+        try:
+            sock.bind(('127.0.0.1', int(values['TAILJUMP_PORT'])))
+            check(True, 'Loopback SSH port available', '')
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                env = os.environ.copy()
+                env.update(values, TAILJUMP_CONFIG_DIR=str(CONFIG))
+                result = subprocess.run(['docker', 'compose', '--project-name', 'tailjump', '-f', str(APP / 'compose.yaml'), 'ps', '-q', 'tailscale'], env=env, capture_output=True, text=True) if docker else None
+                running = bool(result and result.returncode == 0 and result.stdout.strip())
+                check(running, 'Loopback SSH port available or Tailjump running', 'Choose another local port', running)
+            else:
+                check(False, 'Loopback SSH port check', 'Check port availability on the Docker host', True)
+    print('Configuration:', CONFIG)
+    return 1 if failed else 0
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else 'help'
+    args = sys.argv[2:]
+    if cmd in ('help', '--help', '-h'):
+        print('Usage: tailjump {help|doctor|up|down|status|logs|login|shell|ssh|ssh-setup|version|update|uninstall}\nRun shell for non-root access; ssh uses your host SSH agent.')
+        return 0
+    if cmd == 'version':
+        print((APP / 'VERSION').read_text().strip() if INSTALLED else 'development checkout')
+        return 0
+    if cmd in ('update', 'uninstall'):
+        if not INSTALLED:
+            print('This is a checkout; update with Git and do not uninstall it with Tailjump.', file=sys.stderr); return 1
+        return subprocess.call([sys.executable, str(APP / 'scripts' / 'install.py'), cmd, *args])
+    values = settings()
+    if cmd == 'doctor': return doctor(values)
+    if cmd == 'ssh-setup': return ssh_setup()
+    if cmd == 'up':
+        prepare(values)
+        print('Starting Tailjump. For first login run: tailjump login', flush=True)
+        if not (CONFIG / 'authorized_keys').exists(): print('No authorized public key configured; use tailjump shell.', flush=True)
+        return compose(['up', '-d', '--build', '--force-recreate', '--remove-orphans', *args], values)
+    if cmd == 'down': return compose(['down', *args], values)
+    if cmd == 'status': return compose(['ps', *args], values)
+    if cmd == 'logs': return compose(['logs', *args], values)
+    if cmd == 'login': return compose(['exec', 'tailscale', 'tailscale', 'up', '--accept-dns=false', *args], values)
+    if cmd == 'shell': return compose(['exec', '--user', 'tailjump', '-e', 'HOME=/home/tailjump', 'tailscale', 'sh', '-l', *args], values)
+    if cmd == 'ssh':
+        identity = ssh_identity()
+        return subprocess.call(['ssh', '-A', '-p', values['TAILJUMP_PORT'], *(['-i', identity] if identity else []), *args, 'tailjump@127.0.0.1'])
+    print('Unknown command: ' + cmd, file=sys.stderr); return 2
+
+if __name__ == '__main__':
+    try: sys.exit(main())
+    except (ValueError, OSError) as e:
+        print('tailjump: ' + str(e), file=sys.stderr); sys.exit(1)

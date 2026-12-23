@@ -1,0 +1,23 @@
+name: tailjump
+services:
+  tailscale:
+    build: .
+    hostname: ${TAILJUMP_HOSTNAME:-tailjump}
+    environment:
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_ACCEPT_DNS: "false"
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices: [/dev/net/tun:/dev/net/tun]
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - jumpbox-home:/home/tailjump
+      - ssh-host-keys:/etc/ssh/host-keys
+      - ${TAILJUMP_CONFIG_DIR:?Set TAILJUMP_CONFIG_DIR}:/tailjump-config:ro
+    ports:
+      - "127.0.0.1:${TAILJUMP_PORT:-2222}:22"
+    restart: unless-stopped
+volumes:
+  tailscale-state:
+  jumpbox-home:
+  ssh-host-keys:

@@ -1,0 +1,10 @@
+.env
+config/
+*.pub
+*.key
+*.pem
+*.log
+__pycache__/
+dist/
+tailjump_agent_prompt.md
+.DS_Store
