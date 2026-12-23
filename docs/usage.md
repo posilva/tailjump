@@ -2,7 +2,7 @@
 
 ## Installation and configuration
 
-The installer downloads application files from GitHub at a resolved commit. `main` is the default; use `sh install-tailjump.sh install --version v1.2.3` for an existing tag or specify a full commit SHA. Trust depends on GitHub and the selected commit. Rerunning the installer checks for updates and asks before applying changes.
+The installer downloads application files from GitHub at a resolved commit. `main` is the default; use `sh install-tailjump.sh install --version v1.2.3` for an existing tag or specify a full commit SHA. Trust depends on GitHub and the selected commit. Rerunning the installer checks for updates and asks before applying changes. `tailjump update --list` shows the latest ten commits (requires Git); use `tailjump update --version COMMIT` to move to a listed commit. Update previews include commit messages when Git is available. Older versions may not support your current configuration or persistent data; reverting the app does not reverse data changes or pin the Tailscale image.
 
 The application is stored under `${XDG_DATA_HOME:-$HOME/.local/share}/tailjump` and the command link under `${TAILJUMP_BIN_DIR:-$HOME/.local/bin}`. Configuration is separate, under `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump`. The installer doesn't edit shell configuration; add the bin directory to PATH yourself if needed.
 

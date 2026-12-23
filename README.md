@@ -41,7 +41,9 @@ tailjump info                 # connection, DNS and settings
 tailjump tailscale status     # run Tailscale commands
 tailjump logs                 # add -f to follow
 tailjump up --pull            # refresh the stable Tailscale image
+tailjump update --list        # recent commits (requires Git)
 tailjump update               # review and confirm an app update
+tailjump update --version COMMIT  # move to a selected commit
 tailjump down                 # stop; preserve data
 ```
 

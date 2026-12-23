@@ -277,7 +277,12 @@ case $cmd in
     help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|tailscale|shell|jump|proxy|ssh|ssh-setup|version|update|uninstall}' ;;
     version) if "$installed"; then cat "$APP/VERSION"; else echo 'development checkout'; fi ;;
     update|uninstall)
-        if ! "$installed"; then echo 'Checkout mode: update with Git; uninstall does not remove checkouts.' >&2; exit 1; fi
+        if ! "$installed"; then
+            if [ "$cmd" = update ] && [ "$#" -eq 1 ] && [ "$1" = --list ]; then
+                exec "$APP/scripts/install.sh" update --list
+            fi
+            echo 'Checkout mode: update with Git; uninstall does not remove checkouts.' >&2; exit 1
+        fi
         exec "$APP/scripts/install.sh" "$cmd" "$@" ;;
     *)
         if ! "$installed" && [ -d "$APP/config" ] && [ ! -e "$CONFIG" ]; then

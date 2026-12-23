@@ -14,16 +14,19 @@ LINK=$BIN/tailjump
 DEFAULT_SOURCE=https://raw.githubusercontent.com/posilva/tailjump
 source_url=$DEFAULT_SOURCE
 version=main
+list=false
 action=${1:-install}
 [ "$#" -eq 0 ] || shift
 while [ "$#" -gt 0 ]; do
     case $1 in
         --version) [ "$#" -ge 2 ] || { echo 'Missing version' >&2; exit 1; }; version=$2; shift 2 ;;
+        --list) list=true; shift ;;
         --source) [ "$#" -ge 2 ] || { echo 'Missing source' >&2; exit 1; }; source_url=$2; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
 managed_link() { [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$DATA/current/tailjump" ]; }
+if "$list" && [ "$action" != update ]; then echo 'Use --list with update.' >&2; exit 1; fi
 case $action in
     uninstall)
         if managed_link; then rm "$LINK"; elif [ -e "$LINK" ] || [ -L "$LINK" ]; then echo "Leaving unrelated command: $LINK"; fi
@@ -42,7 +45,40 @@ case $action in
     install|update) ;;
     *) echo 'Usage: install.sh [install|update|uninstall] [--version main|TAG|SHA] [--source URL]' >&2; exit 2 ;;
 esac
-case $version in ''|*[!a-zA-Z0-9._-]*|.*|*..*) echo 'Invalid version' >&2; exit 1 ;; esac
+case $version in ''|-*|*[!a-zA-Z0-9._-]*|.*|*..*) echo 'Invalid version' >&2; exit 1 ;; esac
+is_sha() {
+    case $1 in *[!0-9a-f]*|'') return 1 ;; esac
+    [ "${#1}" -eq 40 ]
+}
+installed_revision() {
+    [ -f "$DATA/current/VERSION" ] || return 0
+    saved_version=$(cat "$DATA/current/VERSION")
+    saved_revision=$(printf '%s\n' "$saved_version" | sed -n 's/^.*(\([^)]*\))$/\1/p')
+    printf '%s\n' "${saved_revision:-$saved_version}"
+}
+if "$list"; then
+    [ "$action" = update ] && [ "$version" = main ] && [ "$source_url" = "$DEFAULT_SOURCE" ] || {
+        echo 'Use --list with update and the default GitHub source.' >&2; exit 1;
+    }
+    command -v git >/dev/null 2>&1 || { echo 'Install Git to list commit messages.' >&2; exit 1; }
+    history_dir=$(mktemp -d "${TMPDIR:-/tmp}/tailjump-history.XXXXXXXX")
+    trap 'rm -rf "$history_dir"' EXIT
+    trap 'exit 1' HUP INT TERM
+    git init --bare --quiet "$history_dir/repo"
+    if ! GIT_TERMINAL_PROMPT=0 git -C "$history_dir/repo" -c credential.helper= fetch --quiet --depth=10 --filter=blob:none --no-tags https://github.com/posilva/tailjump.git refs/heads/main; then
+        echo 'Could not fetch commit history from GitHub.' >&2
+        exit 1
+    fi
+    current_revision=$(installed_revision)
+    printf '%sRecent commits on main%s (newest first):\n' "$cyan" "$reset"
+    git -C "$history_dir/repo" log -10 --date=short --format='%H %h %ad %s' FETCH_HEAD |
+        LC_ALL=C tr -d '\000-\010\013\014\016-\037\177' |
+        while IFS=' ' read -r full short date message; do
+            if [ "$full" = "$current_revision" ]; then marker=' (installed)'; else marker=; fi
+            printf '%s  %s  %s%s\n' "$short" "$date" "$message" "$marker"
+        done
+    exit 0
+fi
 command -v curl >/dev/null 2>&1 || { echo 'Install curl first.' >&2; exit 1; }
 existing=$(command -v tailjump 2>/dev/null || true)
 if [ "$action" = install ] && [ -n "$existing" ] && [ "$existing" != "$LINK" ]; then echo "Command already on PATH: $existing" >&2; exit 1; fi
@@ -85,20 +121,45 @@ if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
 fi
 if [ "$action" = update ]; then
     current=$(cat "$DATA/current/VERSION")
-    current_revision=$(printf '%s\n' "$current" | sed -n 's/^.*(\([^)]*\))$/\1/p')
-    [ -n "$current_revision" ] || current_revision=$current
+    current_revision=$(installed_revision)
     current_source=$(cat "$DATA/current/RELEASE_SOURCE")
-    case $revision in *[!0-9a-f]*|'') immutable=false ;; *) immutable=true ;; esac
-    if "$immutable" && [ "${#revision}" -eq 40 ] && [ "$current_revision" = "$revision" ] && [ "$current_source" = "$source_url" ]; then
+    current_message=unavailable
+    target_message=unavailable
+    if [ "$source_url" = "$DEFAULT_SOURCE" ] && command -v git >/dev/null 2>&1 && is_sha "$revision"; then
+        history_dir=$(mktemp -d "${TMPDIR:-/tmp}/tailjump-history.XXXXXXXX")
+        trap 'rm -rf "$history_dir"' EXIT
+        trap 'exit 1' HUP INT TERM
+        if git init --bare --quiet "$history_dir/repo"; then
+            if is_sha "$current_revision"; then
+                GIT_TERMINAL_PROMPT=0 git -C "$history_dir/repo" -c credential.helper= fetch --quiet --depth=1 --filter=blob:none --no-tags https://github.com/posilva/tailjump.git "$current_revision" 2>/dev/null || true
+                current_message=$(git -C "$history_dir/repo" show -s --format=%s "$current_revision" 2>/dev/null | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177') || current_message=
+                [ -n "$current_message" ] || current_message=unavailable
+            fi
+            if [ "$current_revision" = "$revision" ]; then
+                target_message=$current_message
+            else
+                GIT_TERMINAL_PROMPT=0 git -C "$history_dir/repo" -c credential.helper= fetch --quiet --depth=1 --filter=blob:none --no-tags https://github.com/posilva/tailjump.git "$revision" 2>/dev/null || true
+                target_message=$(git -C "$history_dir/repo" show -s --format=%s "$revision" 2>/dev/null | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177') || target_message=
+                [ -n "$target_message" ] || target_message=unavailable
+            fi
+        fi
+        rm -rf "$history_dir"
+        trap - EXIT HUP INT TERM
+    fi
+    if is_sha "$revision" && [ "$current_revision" = "$revision" ] && [ "$current_source" = "$source_url" ]; then
         printf '%s%s%s\n' "$green" "Tailjump is already up to date: $current" "$reset"
+        echo "Commit: $current_message"
         exit 0
     fi
     printf '%sInstalled%s: %s\n' "$cyan" "$reset" "$current"
+    echo "  $current_message"
     printf '%sAvailable%s: %s (%s)\n' "$green" "$reset" "$version" "$revision"
+    echo "  $target_message"
     if [ "$source_url" = "$DEFAULT_SOURCE" ] && [ "$current_source" = "$DEFAULT_SOURCE" ]; then
         case $current_revision in *[!0-9a-f]*|'') current_known=false ;; *) current_known=true ;; esac
         if "$current_known" && [ "${#current_revision}" -eq 40 ]; then
             echo "Changes: https://github.com/posilva/tailjump/compare/$current_revision...$revision"
+            echo "Reverse comparison: https://github.com/posilva/tailjump/compare/$revision...$current_revision"
         else
             echo 'Comparison unavailable: the installed commit is not recorded.'
         fi
