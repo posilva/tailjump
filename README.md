@@ -31,7 +31,14 @@ For a checkout, run `./tailjump` instead. Existing `config/` settings are copied
 
 ## Connect
 
-Inside the jump box, connect with `ssh user@hostname`, a full MagicDNS name or a Tailscale IP. Destination hosts need their own SSH authentication; Docker shell access does not forward your host agent. Shared devices from another tailnet may need full names. The Tailscale resolver handles DNS; public-domain resolution depends on tailnet upstream DNS settings.
+Connect through the jump box with a short hostname, full MagicDNS name or Tailscale IP:
+
+```sh
+tailjump jump user@hostname
+tailjump jump user@100.x.y.z
+```
+
+This uses the SSH client and persistent SSH configuration inside the jump box; it also accepts SSH options. You can instead run `tailjump shell` and connect with `ssh user@hostname`. Destination hosts need their own SSH authentication; `tailjump jump` and Docker shell access do not forward your host agent. Shared devices from another tailnet may need full names. The Tailscale resolver handles DNS; public-domain resolution depends on tailnet upstream DNS settings.
 
 For host SSH access:
 
