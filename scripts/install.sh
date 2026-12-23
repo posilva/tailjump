@@ -1,0 +1,99 @@
+#!/bin/sh
+set -eu
+
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/tailjump
+BIN=${TAILJUMP_BIN_DIR:-$HOME/.local/bin}
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}/tailjump
+LINK=$BIN/tailjump
+DEFAULT_SOURCE=https://raw.githubusercontent.com/posilva/tailjump
+source_url=$DEFAULT_SOURCE
+version=main
+action=${1:-install}
+[ "$#" -eq 0 ] || shift
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --version) [ "$#" -ge 2 ] || { echo 'Missing version' >&2; exit 1; }; version=$2; shift 2 ;;
+        --source) [ "$#" -ge 2 ] || { echo 'Missing source' >&2; exit 1; }; source_url=$2; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+managed_link() { [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$DATA/current/tailjump" ]; }
+case $action in
+    uninstall)
+        if managed_link; then rm "$LINK"; elif [ -e "$LINK" ] || [ -L "$LINK" ]; then echo "Leaving unrelated command: $LINK"; fi
+        if [ -d "$DATA" ]; then
+            [ -f "$DATA/current/RELEASE_SOURCE" ] || { echo "Unrecognized installation: $DATA" >&2; exit 1; }
+            rm "$DATA/current"
+            for release in "$DATA"/releases/*; do
+                [ -d "$release" ] && [ ! -L "$release" ] && [ -f "$release/RELEASE_SOURCE" ] || continue
+                rm -rf "$release"
+            done
+            rmdir "$DATA/releases" 2>/dev/null || true
+            rmdir "$DATA" 2>/dev/null || true
+        fi
+        echo "Application removed. Configuration remains at $CONFIG; containers and volumes remain."
+        exit 0 ;;
+    install|update) ;;
+    *) echo 'Usage: install.sh [install|update|uninstall] [--version main|TAG|SHA] [--source URL]' >&2; exit 2 ;;
+esac
+case $version in ''|*[!a-zA-Z0-9._-]*|.*|*..*) echo 'Invalid version' >&2; exit 1 ;; esac
+command -v curl >/dev/null 2>&1 || { echo 'Install curl first.' >&2; exit 1; }
+existing=$(command -v tailjump 2>/dev/null || true)
+if [ "$action" = install ] && [ -n "$existing" ] && [ "$existing" != "$LINK" ]; then echo "Command already on PATH: $existing" >&2; exit 1; fi
+if [ -e "$LINK" ] || [ -L "$LINK" ]; then
+    managed_link || { echo "Command already exists: $LINK" >&2; exit 1; }
+    [ "$action" = update ] || { echo 'Already installed; use tailjump update.' >&2; exit 1; }
+elif [ "$action" = update ]; then echo 'Managed command link missing; reinstall instead.' >&2; exit 1
+fi
+if [ "$action" = install ] && { [ -e "$DATA/current" ] || [ -L "$DATA/current" ]; }; then echo "Existing installation: $DATA" >&2; exit 1; fi
+if [ "$action" = update ] && [ "$source_url" = "$DEFAULT_SOURCE" ] && [ -f "$DATA/current/RELEASE_SOURCE" ]; then
+    saved=$(cat "$DATA/current/RELEASE_SOURCE")
+    case $saved in */releases/download) ;; *) source_url=$saved ;; esac
+fi
+revision=$version
+if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
+    revision=$(curl -fsSL -H 'User-Agent: tailjump-installer' "https://api.github.com/repos/posilva/tailjump/commits/$version" | sed -n 's/^[[:space:]]*"sha": "\([0-9a-f]*\)".*/\1/p' | head -n 1)
+    case $revision in *[!0-9a-f]*|'') echo 'Could not resolve GitHub version' >&2; exit 1 ;; esac
+    [ "${#revision}" -eq 40 ] || { echo 'Invalid GitHub commit SHA' >&2; exit 1; }
+fi
+echo "Installing $version ($revision) to $DATA; configuration and volumes are preserved."
+mkdir -p "$DATA/releases" "$BIN"
+stage=$(mktemp -d "$DATA/.stage.XXXXXXXX")
+newlink=$DATA/.current-new
+target=
+linked=false
+newlink_owned=false
+cleanup() {
+    [ ! -d "$stage" ] || rm -rf "$stage"
+    if [ -n "$target" ] && [ -d "$target" ]; then rm -rf "$target"; fi
+    if "$newlink_owned" && [ -L "$newlink" ]; then rm "$newlink"; fi
+    if "$linked" && managed_link; then rm "$LINK"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+for name in tailjump compose.yaml Dockerfile config.example scripts/entrypoint.sh scripts/install.sh; do
+    mkdir -p "$stage/$(dirname "$name")"
+    curl -fsSL "$source_url/$revision/$name" -o "$stage/$name"
+    [ -s "$stage/$name" ] || { echo "Empty application file: $name" >&2; exit 1; }
+done
+for name in tailjump scripts/entrypoint.sh scripts/install.sh; do sh -n "$stage/$name"; done
+printf '%s (%s)\n' "$version" "$revision" > "$stage/VERSION"
+printf '%s\n' "$source_url" > "$stage/RELEASE_SOURCE"
+chmod 755 "$stage/tailjump" "$stage/scripts/entrypoint.sh" "$stage/scripts/install.sh"
+[ ! -e "$newlink" ] && [ ! -L "$newlink" ] || { echo "Unexpected path: $newlink" >&2; exit 1; }
+target=$DATA/releases/$version-${stage##*.stage.}
+mv "$stage" "$target"
+ln -s "$target" "$newlink"
+newlink_owned=true
+if [ "$action" = install ]; then ln -s "$DATA/current/tailjump" "$LINK"; linked=true; fi
+if [ -L "$DATA/current" ]; then
+    if mv -fT "$newlink" "$DATA/current" 2>/dev/null; then :
+    else mv -fh "$newlink" "$DATA/current"; fi
+else
+    mv -f "$newlink" "$DATA/current"
+fi
+newlink_owned=false
+target=
+linked=false
+case :$PATH: in *:"$BIN":*) ;; *) echo "Add $BIN to PATH yourself, or invoke $LINK directly." ;; esac
+echo "Installed $version. Run tailjump up to apply it."
