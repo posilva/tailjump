@@ -50,7 +50,7 @@ tailjump status
 tailjump logs         # add -f to follow
 tailjump down         # removes container, keeps volumes
 tailjump up           # rebuild and restart
-tailjump update       # download current main; configuration and volumes remain
+tailjump update       # review changes and confirm before updating
 tailjump uninstall    # remove application and command; configuration and volumes remain
 ```
 

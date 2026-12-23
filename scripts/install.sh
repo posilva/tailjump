@@ -66,6 +66,29 @@ if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
         [ "${#revision}" -eq 40 ] || { echo 'GitHub returned an invalid commit SHA' >&2; exit 1; }
     fi
 fi
+if [ "$action" = update ]; then
+    current=$(cat "$DATA/current/VERSION")
+    current_revision=$(printf '%s\n' "$current" | sed -n 's/^.*(\([^)]*\))$/\1/p')
+    [ -n "$current_revision" ] || current_revision=$current
+    current_source=$(cat "$DATA/current/RELEASE_SOURCE")
+    case $revision in *[!0-9a-f]*|'') immutable=false ;; *) immutable=true ;; esac
+    if "$immutable" && [ "${#revision}" -eq 40 ] && [ "$current_revision" = "$revision" ] && [ "$current_source" = "$source_url" ]; then
+        echo "Tailjump is already up to date: $current"
+        exit 0
+    fi
+    echo "Installed: $current"
+    echo "Available: $version ($revision)"
+    if [ "$source_url" = "$DEFAULT_SOURCE" ] && [ "$current_source" = "$DEFAULT_SOURCE" ]; then
+        case $current_revision in *[!0-9a-f]*|'') current_known=false ;; *) current_known=true ;; esac
+        if "$current_known" && [ "${#current_revision}" -eq 40 ]; then
+            echo "Changes: https://github.com/posilva/tailjump/compare/$current_revision...$revision"
+        else
+            echo 'Comparison unavailable: the installed commit is not recorded.'
+        fi
+    else
+        echo 'Comparison unavailable for this installation source.'
+    fi
+fi
 echo "Installing $version ($revision) to $DATA; configuration and volumes are preserved."
 mkdir -p "$DATA/releases" "$BIN"
 stage=$(mktemp -d "$DATA/.stage.XXXXXXXX")
@@ -87,6 +110,13 @@ for name in tailjump compose.yaml Dockerfile config.example scripts/entrypoint.s
     [ -s "$stage/$name" ] || { echo "Empty application file: $name" >&2; exit 1; }
 done
 for name in tailjump scripts/entrypoint.sh scripts/install.sh; do sh -n "$stage/$name"; done
+if [ "$action" = update ]; then
+    echo 'Configuration and Docker volumes will be kept. Run tailjump up afterward to apply the update.'
+    [ -t 0 ] || { echo 'Update requires an interactive terminal for confirmation.' >&2; exit 1; }
+    printf 'Install this update? [y/N] '
+    IFS= read -r answer || answer=
+    case $answer in y|Y|yes|YES) ;; *) echo 'Update cancelled.'; exit 0 ;; esac
+fi
 mkdir -p -m 700 "$CONFIG"
 if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
     (umask 077; set -C; cat "$stage/config.example" > "$CONFIG/settings")
