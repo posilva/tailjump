@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+green= yellow= red= cyan= reset=
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != dumb ]; then
+    green=$(printf '\033[32m'); yellow=$(printf '\033[33m')
+    red=$(printf '\033[31m'); cyan=$(printf '\033[36m'); reset=$(printf '\033[0m')
+fi
+
 script=$0
 while [ -L "$script" ]; do
     directory=$(CDPATH= cd -P -- "$(dirname -- "$script")" && pwd)
@@ -58,7 +64,7 @@ repair_host_key() {
         END {exit !stale}'
     then
         ssh-keygen -R "$host"
-        echo 'Removed stale host keys after verifying the running container. Confirm its fingerprint on the next connection.'
+        printf '%s%s%s\n' "$yellow" 'Removed stale host keys after verifying the running container. Confirm its fingerprint on the next connection.' "$reset"
     else
         echo 'Saved SSH host keys match the running Tailjump container.'
     fi
@@ -108,13 +114,16 @@ ssh_identity() {
 
 doctor() {
     failed=0
-    if command -v docker >/dev/null 2>&1; then echo 'PASS: Docker CLI'; else echo 'FAIL: Install Docker'; failed=1; fi
-    if docker info >/dev/null 2>&1; then echo 'PASS: Docker daemon'; else echo 'FAIL: Start Docker and check daemon access'; failed=1; fi
-    if docker compose version >/dev/null 2>&1; then echo 'PASS: Docker Compose'; else echo 'FAIL: Install Docker Compose'; failed=1; fi
-    if command -v ssh >/dev/null 2>&1; then echo 'PASS: host SSH client'; else echo 'WARN: No host SSH client; use tailjump shell'; fi
-    if [ -s "$CONFIG/authorized_keys" ]; then echo 'PASS: SSH public key configured'; else echo 'WARN: No public key; run tailjump ssh-setup or use tailjump shell'; fi
-    if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then echo 'PASS: MagicDNS suffix configured'; else echo 'WARN: Set TAILJUMP_DNS_SUFFIX for short names'; fi
-    echo 'WARN: TUN, capabilities, image availability and port availability require a runtime check.'
+    pass() { printf '%sPASS%s: %s\n' "$green" "$reset" "$*"; }
+    warn() { printf '%sWARN%s: %s\n' "$yellow" "$reset" "$*"; }
+    fail() { printf '%sFAIL%s: %s\n' "$red" "$reset" "$*"; }
+    if command -v docker >/dev/null 2>&1; then pass 'Docker CLI'; else fail 'Install Docker'; failed=1; fi
+    if docker info >/dev/null 2>&1; then pass 'Docker daemon'; else fail 'Start Docker and check daemon access'; failed=1; fi
+    if docker compose version >/dev/null 2>&1; then pass 'Docker Compose'; else fail 'Install Docker Compose'; failed=1; fi
+    if command -v ssh >/dev/null 2>&1; then pass 'host SSH client'; else warn 'No host SSH client; use tailjump shell'; fi
+    if [ -s "$CONFIG/authorized_keys" ]; then pass 'SSH public key configured'; else warn 'No public key; run tailjump ssh-setup or use tailjump shell'; fi
+    if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then pass 'MagicDNS suffix configured'; else warn 'Set TAILJUMP_DNS_SUFFIX for short names'; fi
+    warn 'TUN, capabilities, image availability and port availability require a runtime check.'
     echo "Configuration: $CONFIG"
     return "$failed"
 }
@@ -154,7 +163,7 @@ case $cmd in
             up)
                 mkdir -p "$CONFIG"
                 { echo 'nameserver 100.100.100.100'; [ -z "$TAILJUMP_DNS_SUFFIX" ] || echo "search $TAILJUMP_DNS_SUFFIX"; } > "$CONFIG/resolv.conf"
-                echo 'Starting Tailjump. For first login run: tailjump login'
+                printf '%s%s%s\n' "$cyan" 'Starting Tailjump. For first login run: tailjump login' "$reset"
                 [ -s "$CONFIG/authorized_keys" ] || echo 'No authorized key; use tailjump ssh-setup or tailjump shell.'
                 compose up -d --build --force-recreate --remove-orphans "$@" ;;
             down) compose down "$@" ;;

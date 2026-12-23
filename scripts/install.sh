@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+green= yellow= red= cyan= reset=
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != dumb ]; then
+    green=$(printf '\033[32m'); yellow=$(printf '\033[33m')
+    red=$(printf '\033[31m'); cyan=$(printf '\033[36m'); reset=$(printf '\033[0m')
+fi
+
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/tailjump
 BIN=${TAILJUMP_BIN_DIR:-$HOME/.local/bin}
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}/tailjump
@@ -84,11 +90,11 @@ if [ "$action" = update ]; then
     current_source=$(cat "$DATA/current/RELEASE_SOURCE")
     case $revision in *[!0-9a-f]*|'') immutable=false ;; *) immutable=true ;; esac
     if "$immutable" && [ "${#revision}" -eq 40 ] && [ "$current_revision" = "$revision" ] && [ "$current_source" = "$source_url" ]; then
-        echo "Tailjump is already up to date: $current"
+        printf '%s%s%s\n' "$green" "Tailjump is already up to date: $current" "$reset"
         exit 0
     fi
-    echo "Installed: $current"
-    echo "Available: $version ($revision)"
+    printf '%sInstalled%s: %s\n' "$cyan" "$reset" "$current"
+    printf '%sAvailable%s: %s (%s)\n' "$green" "$reset" "$version" "$revision"
     if [ "$source_url" = "$DEFAULT_SOURCE" ] && [ "$current_source" = "$DEFAULT_SOURCE" ]; then
         case $current_revision in *[!0-9a-f]*|'') current_known=false ;; *) current_known=true ;; esac
         if "$current_known" && [ "${#current_revision}" -eq 40 ]; then
@@ -128,9 +134,9 @@ for name in tailjump scripts/entrypoint.sh scripts/install.sh; do sh -n "$stage/
 if [ "$action" = update ]; then
     echo 'Configuration and Docker volumes will be kept. Run tailjump up afterward to apply the update.'
     [ -t 0 ] || { echo 'Update requires an interactive terminal for confirmation.' >&2; exit 1; }
-    printf 'Install this update? [y/N] '
+    printf '%sInstall this update?%s [y/N] ' "$cyan" "$reset"
     IFS= read -r answer || answer=
-    case $answer in y|Y|yes|YES) ;; *) echo 'Update cancelled.'; exit 0 ;; esac
+    case $answer in y|Y|yes|YES) ;; *) printf '%s%s%s\n' "$yellow" 'Update cancelled.' "$reset"; exit 0 ;; esac
 fi
 mkdir -p -m 700 "$CONFIG"
 if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
@@ -156,4 +162,4 @@ newlink_owned=false
 target=
 linked=false
 case :$PATH: in *:"$BIN":*) ;; *) echo "Add $BIN to PATH yourself, or invoke $LINK directly." ;; esac
-echo "Installed $version. Run tailjump up to apply it."
+printf '%sInstalled %s.%s Run tailjump up to apply it.\n' "$green" "$version" "$reset"
