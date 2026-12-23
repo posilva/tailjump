@@ -141,7 +141,7 @@ fi
 mkdir -p -m 700 "$CONFIG"
 if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
     (umask 077; set -C; cat "$stage/config.example" > "$CONFIG/settings")
-    echo "Created $CONFIG/settings; set TAILJUMP_DNS_SUFFIX for hostnames."
+    echo "Created $CONFIG/settings; MagicDNS will be configured after login."
 fi
 printf '%s (%s)\n' "$version" "$revision" > "$stage/VERSION"
 printf '%s\n' "$source_url" > "$stage/RELEASE_SOURCE"

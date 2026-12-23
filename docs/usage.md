@@ -6,7 +6,7 @@ The installer downloads application files from GitHub at a resolved commit. `mai
 
 The application is stored under `${XDG_DATA_HOME:-$HOME/.local/share}/tailjump` and the command link under `${TAILJUMP_BIN_DIR:-$HOME/.local/bin}`. Configuration is separate, under `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump`. The installer doesn't edit shell configuration; add the bin directory to PATH yourself if needed.
 
-Set `TAILJUMP_DNS_SUFFIX` in `settings` to the tailnet name from the Tailscale admin console DNS page, without a leading dot or device name. The device name and local SSH port can also be changed there. Run `tailjump up` after editing. The `config.example` file documents the available settings.
+After login, Tailjump detects the MagicDNS suffix and saves it if the setting is empty. If detection is unavailable, set `TAILJUMP_DNS_SUFFIX` in `settings` to the name from the Tailscale admin console DNS page, without a leading dot or device name. The device name and local SSH port can also be changed there. Run `tailjump up` after editing. The `config.example` file documents the available settings.
 
 From a checkout, run `./tailjump` instead. Existing checkout `config/` settings are copied to the XDG location on the next `up` or `ssh-setup` if that location doesn't already exist.
 

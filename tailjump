@@ -17,6 +17,17 @@ APP=$(CDPATH= cd -P -- "$(dirname -- "$script")" && pwd)
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}/tailjump
 if [ -f "$APP/VERSION" ]; then installed=true; else installed=false; fi
 
+valid_dns_suffix() (
+    suffix_value=$1
+    case $suffix_value in *[!a-zA-Z0-9.-]*|.*|*..*|*.) return 1 ;; esac
+    [ "${#suffix_value}" -le 253 ] || return 1
+    IFS=.
+    for label in $suffix_value; do
+        case $label in -*|*-|'') return 1 ;; esac
+        [ "${#label}" -le 63 ] || return 1
+    done
+)
+
 settings() {
     TAILJUMP_HOSTNAME=tailjump TAILJUMP_PORT=2222 TAILJUMP_DNS_SUFFIX=
     if [ -f "$CONFIG/settings" ]; then
@@ -35,18 +46,51 @@ settings() {
     [ "$TAILJUMP_PORT" -ge 1 ] && [ "$TAILJUMP_PORT" -le 65535 ] || { echo 'Invalid SSH port' >&2; exit 1; }
     case $TAILJUMP_HOSTNAME in ''|*[!a-zA-Z0-9-]*|-*|*-) echo 'Invalid hostname' >&2; exit 1 ;; esac
     [ "${#TAILJUMP_HOSTNAME}" -le 63 ] || { echo 'Invalid hostname' >&2; exit 1; }
-    case $TAILJUMP_DNS_SUFFIX in *[!a-zA-Z0-9.-]*|.*|*..*|*.) echo 'Invalid DNS suffix' >&2; exit 1 ;; esac
-    old_ifs=$IFS; IFS=.
-    for label in $TAILJUMP_DNS_SUFFIX; do
-        case $label in -*|*-|'') echo 'Invalid DNS suffix' >&2; exit 1 ;; esac
-        [ "${#label}" -le 63 ] || { echo 'Invalid DNS suffix' >&2; exit 1; }
-    done
-    IFS=$old_ifs
-    [ "${#TAILJUMP_DNS_SUFFIX}" -le 253 ] || { echo 'Invalid DNS suffix' >&2; exit 1; }
+    valid_dns_suffix "$TAILJUMP_DNS_SUFFIX" || { echo 'Invalid DNS suffix' >&2; exit 1; }
     TAILJUMP_CONFIG_DIR=$CONFIG
     export TAILJUMP_HOSTNAME TAILJUMP_PORT TAILJUMP_DNS_SUFFIX TAILJUMP_CONFIG_DIR
 }
 compose() { docker compose --project-name tailjump -f "$APP/compose.yaml" "$@"; }
+
+configure_magicdns() {
+    settings
+    [ -z "$TAILJUMP_DNS_SUFFIX" ] || return 0
+    if ! status_json=$(compose exec -T tailscale tailscale status --json 2>/dev/null); then
+        echo 'Could not detect MagicDNS; set TAILJUMP_DNS_SUFFIX in settings if needed.' >&2
+        return 0
+    fi
+    if ! printf '%s\n' "$status_json" | grep -Eq '"MagicDNSEnabled"[[:space:]]*:[[:space:]]*true'; then
+        echo 'MagicDNS is not enabled or its status is unavailable; enable it in the Tailscale admin console.' >&2
+        return 0
+    fi
+    detected=$(printf '%s\n' "$status_json" | awk -F '\"' '{for (i=1; i<=NF-2; i++) if ($i=="MagicDNSSuffix" && $(i+2)!="") {print $(i+2); exit}}')
+    if [ -z "$detected" ] || ! valid_dns_suffix "$detected"; then
+        echo 'Could not detect a valid MagicDNS suffix; set TAILJUMP_DNS_SUFFIX in settings.' >&2
+        return 0
+    fi
+    if [ ! -f "$CONFIG/settings" ] || [ -L "$CONFIG/settings" ]; then
+        echo "Cannot safely update $CONFIG/settings; set TAILJUMP_DNS_SUFFIX manually." >&2
+        return 0
+    fi
+    if ! awk -F= '$1=="TAILJUMP_DNS_SUFFIX" && $2!="" {found=1} END {exit found}' "$CONFIG/settings"; then
+        echo 'A DNS suffix already exists in settings; leaving it unchanged.' >&2
+        return 0
+    fi
+    temp_settings=$(mktemp "$CONFIG/.settings.XXXXXXXX")
+    if ! awk -v suffix="$detected" '
+        /^TAILJUMP_DNS_SUFFIX=/ {if (!found) print "TAILJUMP_DNS_SUFFIX=" suffix; found=1; next}
+        {print}
+        END {if (!found) print "TAILJUMP_DNS_SUFFIX=" suffix}' "$CONFIG/settings" > "$temp_settings"; then
+        rm -f "$temp_settings"
+        echo 'Could not update settings.' >&2
+        return 1
+    fi
+    mv "$temp_settings" "$CONFIG/settings"
+    settings
+    printf 'nameserver 127.0.0.1\nsearch %s\n' "$TAILJUMP_DNS_SUFFIX" > "$CONFIG/resolv.conf"
+    echo "Detected MagicDNS suffix: $TAILJUMP_DNS_SUFFIX. Recreating the container to apply it."
+    compose up -d --no-build
+}
 
 repair_host_key() {
     if [ "$TAILJUMP_PORT" = 22 ]; then host=127.0.0.1; else host="[127.0.0.1]:$TAILJUMP_PORT"; fi
@@ -195,7 +239,7 @@ doctor() {
     if docker compose version >/dev/null 2>&1; then pass 'Docker Compose'; else fail 'Install Docker Compose'; failed=1; docker_ready=false; fi
     if command -v ssh >/dev/null 2>&1; then pass 'host SSH client'; else warn 'No host SSH client; use tailjump shell'; fi
     if [ -s "$CONFIG/authorized_keys" ]; then pass 'SSH public key configured'; else warn 'No public key; run tailjump ssh-setup or use tailjump shell'; fi
-    if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then pass 'MagicDNS suffix configured'; else warn 'Set TAILJUMP_DNS_SUFFIX for short names'; fi
+    if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then pass 'MagicDNS suffix configured'; else warn 'MagicDNS suffix will be detected after login'; fi
     port=$(port_status)
     if [ "$port" = unknown ]; then
         warn 'SSH port check unavailable (nc is not installed)'
@@ -252,7 +296,7 @@ case $cmd in
                 mkdir -p -m 700 "$CONFIG"
                 if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
                     (umask 077; set -C; cat "$APP/config.example" > "$CONFIG/settings")
-                    echo "Created $CONFIG/settings; set TAILJUMP_DNS_SUFFIX for hostnames."
+                    echo "Created $CONFIG/settings; MagicDNS will be configured after login."
                 fi ;;
         esac
         settings
@@ -279,7 +323,9 @@ case $cmd in
             down) compose down "$@" ;;
             status) compose ps "$@" ;;
             logs) compose logs "$@" ;;
-            login) compose exec tailscale tailscale up --accept-dns=false "$@" ;;
+            login)
+                compose exec tailscale tailscale up --accept-dns=false "$@"
+                configure_magicdns ;;
             tailscale)
                 if [ -t 0 ] && [ -t 1 ]; then compose exec tailscale tailscale "$@"
                 else compose exec -T tailscale tailscale "$@"; fi ;;

@@ -14,7 +14,7 @@ less install-tailjump.sh   # inspect before running
 sh install-tailjump.sh
 ```
 
-Add `~/.local/bin` to your PATH if needed. In `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/settings`, set `TAILJUMP_DNS_SUFFIX` to the tailnet name from the Tailscale admin DNS page.
+Add `~/.local/bin` to your PATH if needed. Tailjump detects the MagicDNS suffix after login.
 
 ```sh
 tailjump doctor
