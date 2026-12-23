@@ -16,7 +16,7 @@ less install-tailjump.sh
 sh install-tailjump.sh
 ```
 
-The installer uses `main` by default. Use `sh install-tailjump.sh install --version v1.2.3` for an existing tag, or a full commit SHA. It downloads files from GitHub pinned to the resolved commit; trust depends on GitHub and the selected commit. It installs under `~/.local/share/tailjump` and links `~/.local/bin/tailjump` without modifying PATH. Add that directory to PATH if needed.
+Rerunning the installer checks for updates and asks before applying changes. The installer uses `main` by default. Use `sh install-tailjump.sh install --version v1.2.3` for an existing tag, or a full commit SHA. It downloads files from GitHub pinned to the resolved commit; trust depends on GitHub and the selected commit. It installs under `~/.local/share/tailjump` and links `~/.local/bin/tailjump` without modifying PATH. Add that directory to PATH if needed.
 
 Edit `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/settings`, which is created on install or first start. Set `TAILJUMP_DNS_SUFFIX` to the tailnet name shown on the Tailscale admin DNS page; do not include a device name or leading dot. Device name and local SSH port are also configurable there. Then:
 

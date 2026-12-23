@@ -42,7 +42,10 @@ existing=$(command -v tailjump 2>/dev/null || true)
 if [ "$action" = install ] && [ -n "$existing" ] && [ "$existing" != "$LINK" ]; then echo "Command already on PATH: $existing" >&2; exit 1; fi
 if [ -e "$LINK" ] || [ -L "$LINK" ]; then
     managed_link || { echo "Command already exists: $LINK" >&2; exit 1; }
-    [ "$action" = update ] || { echo 'Already installed; use tailjump update.' >&2; exit 1; }
+    if [ "$action" = install ]; then
+        echo 'Existing installation found; checking for updates.'
+        action=update
+    fi
 elif [ "$action" = update ]; then echo 'Managed command link missing; reinstall instead.' >&2; exit 1
 fi
 if [ "$action" = install ] && { [ -e "$DATA/current" ] || [ -L "$DATA/current" ]; }; then echo "Existing installation: $DATA" >&2; exit 1; fi
@@ -57,11 +60,19 @@ if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
         *) if [ "${#version}" -eq 40 ]; then pinned=true; else pinned=false; fi ;;
     esac
     if ! "$pinned"; then
-        metadata=$(curl -fsSL -H 'User-Agent: tailjump-installer' -H 'Cache-Control: no-cache' "https://api.github.com/repos/posilva/tailjump/commits/$version?tailjump=$(date +%s)") || {
-            echo "Could not look up $version on GitHub. Check the reference, network access and GitHub API rate limit." >&2
-            exit 1
-        }
-        revision=$(printf '%s\n' "$metadata" | awk -F '\"' '{for (i=1; i<=NF; i++) if ($i=="sha") {print $(i+2); exit}}')
+        revision=
+        if [ "$version" = main ] && command -v git >/dev/null 2>&1; then
+            revision=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code https://github.com/posilva/tailjump.git refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main" {print $1; exit}') || revision=
+        fi
+        case $revision in *[!0-9a-f]*|'') revision= ;; esac
+        if [ "${#revision}" -ne 40 ]; then
+            if [ "$version" = main ]; then endpoint=git/ref/heads/main; else endpoint=commits/$version; fi
+            metadata=$(curl -fsSL -H 'User-Agent: tailjump-installer' -H 'Cache-Control: no-cache' "https://api.github.com/repos/posilva/tailjump/$endpoint?tailjump=$(date +%s)") || {
+                echo "Could not look up $version on GitHub. Check the reference, network access and GitHub API rate limit." >&2
+                exit 1
+            }
+            revision=$(printf '%s\n' "$metadata" | awk -F '\"' '{for (i=1; i<=NF; i++) if ($i=="sha") {print $(i+2); exit}}')
+        fi
         case $revision in *[!0-9a-f]*|'') echo 'GitHub returned an invalid commit SHA' >&2; exit 1 ;; esac
         [ "${#revision}" -eq 40 ] || { echo 'GitHub returned an invalid commit SHA' >&2; exit 1; }
     fi
@@ -89,7 +100,11 @@ if [ "$action" = update ]; then
         echo 'Comparison unavailable for this installation source.'
     fi
 fi
-echo "Installing $version ($revision) to $DATA; configuration and volumes are preserved."
+if [ "$action" = update ]; then
+    echo "Downloading $version ($revision) for review; configuration and volumes are preserved."
+else
+    echo "Installing $version ($revision) to $DATA; configuration and volumes are preserved."
+fi
 mkdir -p "$DATA/releases" "$BIN"
 stage=$(mktemp -d "$DATA/.stage.XXXXXXXX")
 newlink=$DATA/.current-new
