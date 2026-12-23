@@ -15,6 +15,17 @@ if [ -f /tailjump-config/authorized_keys ]; then
 else
   rm -f /etc/ssh/authorized_keys/tailjump
 fi
+cp /etc/resolv.conf /run/tailjump-upstream.conf
+if ! grep -q '^nameserver[[:space:]]' /run/tailjump-upstream.conf; then
+  echo 'No Docker DNS resolver configured' >&2
+  exit 1
+fi
+set -- --keep-in-foreground --no-hosts --no-poll --bind-interfaces --listen-address=127.0.0.1 --resolv-file=/run/tailjump-upstream.conf --server=/ts.net/100.100.100.100
+if [ -n "${TAILJUMP_DNS_SUFFIX:-}" ]; then
+  set -- "$@" "--server=/$TAILJUMP_DNS_SUFFIX/100.100.100.100"
+fi
+dnsmasq "$@" &
+dns_pid=$!
 if [ -f /tailjump-config/resolv.conf ]; then
   cat /tailjump-config/resolv.conf > /etc/resolv.conf
 fi
@@ -23,11 +34,11 @@ sshd_pid=$!
 /usr/local/bin/containerboot &
 tailscale_pid=$!
 stop() {
-  kill "$sshd_pid" "$tailscale_pid" 2>/dev/null || true
-  wait "$sshd_pid" "$tailscale_pid" 2>/dev/null || true
+  kill "$sshd_pid" "$tailscale_pid" "$dns_pid" 2>/dev/null || true
+  wait "$sshd_pid" "$tailscale_pid" "$dns_pid" 2>/dev/null || true
 }
 trap 'stop; exit 0' TERM INT
-while kill -0 "$sshd_pid" 2>/dev/null && kill -0 "$tailscale_pid" 2>/dev/null; do
+while kill -0 "$sshd_pid" 2>/dev/null && kill -0 "$tailscale_pid" 2>/dev/null && kill -0 "$dns_pid" 2>/dev/null; do
   sleep 2 &
   wait "$!" || true
 done

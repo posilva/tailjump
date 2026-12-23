@@ -1,5 +1,5 @@
 FROM tailscale/tailscale:stable
-RUN apk add --no-cache openssh-client openssh-server curl iputils bind-tools \
+RUN apk add --no-cache openssh-client openssh-server curl iputils bind-tools dnsmasq \
     && adduser -D -s /bin/sh tailjump \
     && passwd -d tailjump \
     && printf 'Welcome to the Tailjump box.\n' > /etc/motd \

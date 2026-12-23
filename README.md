@@ -38,7 +38,7 @@ tailjump jump user@hostname
 tailjump jump user@100.x.y.z
 ```
 
-This uses the SSH client and persistent SSH configuration inside the jump box; it also accepts SSH options. You can instead run `tailjump shell` and connect with `ssh user@hostname`. Destination hosts need their own SSH authentication; `tailjump jump` and Docker shell access do not forward your host agent. Shared devices from another tailnet may need full names. The Tailscale resolver handles DNS; public-domain resolution depends on tailnet upstream DNS settings.
+This uses the SSH client and persistent SSH configuration inside the jump box; it also accepts SSH options. You can instead run `tailjump shell` and connect with `ssh user@hostname`. Destination hosts need their own SSH authentication; `tailjump jump` and Docker shell access do not forward your host agent. Shared devices from another tailnet may need full names. Tailnet names use the Tailscale resolver; other names use Docker’s configured DNS.
 
 For host SSH access:
 

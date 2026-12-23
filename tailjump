@@ -190,7 +190,7 @@ case $cmd in
             ssh-setup) ssh_setup ;;
             up)
                 mkdir -p "$CONFIG"
-                { echo 'nameserver 100.100.100.100'; [ -z "$TAILJUMP_DNS_SUFFIX" ] || echo "search $TAILJUMP_DNS_SUFFIX"; } > "$CONFIG/resolv.conf"
+                { echo 'nameserver 127.0.0.1'; [ -z "$TAILJUMP_DNS_SUFFIX" ] || echo "search $TAILJUMP_DNS_SUFFIX"; } > "$CONFIG/resolv.conf"
                 if [ "${1:-}" = --pull ]; then
                     shift
                     echo 'Refreshing the Tailscale base image.'

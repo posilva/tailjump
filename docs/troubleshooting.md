@@ -38,7 +38,7 @@ If fingerprints differ, stop and investigate what is listening on the port. Neve
 
 ## Onward SSH or DNS fails
 
-Run `tailjump shell` and try `nslookup DEVICE` and `nslookup DEVICE.YOUR-TAILNET.ts.net`. Check that MagicDNS is enabled, `TAILJUMP_DNS_SUFFIX` is correct in `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/settings`, and run `tailjump up` after editing. The Tailscale resolver handles queries; public DNS depends on tailnet upstream settings. Devices shared from another tailnet may need their full names.
+Run `tailjump shell` and try `nslookup DEVICE` and `nslookup DEVICE.YOUR-TAILNET.ts.net`. Check that MagicDNS is enabled, `TAILJUMP_DNS_SUFFIX` is correct in `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/settings`, and run `tailjump up` after editing. Tailnet names use the Tailscale resolver; public DNS uses Docker’s configured resolver. Devices shared from another tailnet may need their full names.
 
 Destination hosts must authorize the key used for onward SSH. `tailjump ssh` forwards the host SSH agent; check it with `ssh-add -l` on the host. `tailjump jump` and `tailjump shell` do not forward that agent. A process with access to a forwarded agent can request signatures, so forward it only to trusted hosts.
 

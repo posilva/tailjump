@@ -7,6 +7,7 @@ services:
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "false"
       TS_ACCEPT_DNS: "false"
+      TAILJUMP_DNS_SUFFIX: ${TAILJUMP_DNS_SUFFIX:-}
     cap_add: [NET_ADMIN, NET_RAW]
     devices: [/dev/net/tun:/dev/net/tun]
     volumes:
