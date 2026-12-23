@@ -113,22 +113,27 @@ ssh_identity() {
 }
 
 info() {
+    field() { printf '%s%s%s: %s\n' "$cyan" "$1" "$reset" "$2"; }
     if "$installed"; then app_version=$(cat "$APP/VERSION"); else app_version='development checkout'; fi
-    printf '%sTailjump%s: %s\n' "$cyan" "$reset" "$app_version"
-    printf 'Configuration: %s\n' "$CONFIG"
-    printf 'Device name: %s\n' "$TAILJUMP_HOSTNAME"
-    printf 'Local SSH: 127.0.0.1:%s\n' "$TAILJUMP_PORT"
-    printf 'MagicDNS suffix: %s\n' "${TAILJUMP_DNS_SUFFIX:-not configured}"
-    if [ -s "$CONFIG/authorized_keys" ]; then echo 'SSH public key: configured'; else echo 'SSH public key: not configured'; fi
-    if ts_version=$(compose exec -T tailscale tailscale version 2>/dev/null); then
-        printf 'Tailscale version: %s\n' "$(printf '%s\n' "$ts_version" | sed -n '1p')"
+    field 'Tailjump' "$app_version"
+    field 'Configuration' "$CONFIG"
+    field 'Device name' "$TAILJUMP_HOSTNAME"
+    field 'Local SSH' "127.0.0.1:$TAILJUMP_PORT"
+    field 'MagicDNS suffix' "${TAILJUMP_DNS_SUFFIX:-${yellow}not configured${reset}}"
+    if [ -s "$CONFIG/authorized_keys" ]; then
+        field 'SSH public key' "${green}configured${reset}"
     else
-        echo 'Tailscale version: unavailable (container not running or Docker inaccessible)'
+        field 'SSH public key' "${yellow}not configured${reset}"
+    fi
+    if ts_version=$(compose exec -T tailscale tailscale version 2>/dev/null); then
+        field 'Tailscale version' "${green}$(printf '%s\n' "$ts_version" | sed -n '1p')${reset}"
+    else
+        field 'Tailscale version' "${yellow}unavailable (container not running or Docker inaccessible)${reset}"
     fi
     if ts_ip=$(compose exec -T tailscale tailscale ip -4 2>/dev/null) && [ -n "$ts_ip" ]; then
-        printf 'Tailscale IPv4: %s\n' "$ts_ip"
+        field 'Tailscale IPv4' "${green}${ts_ip}${reset}"
     else
-        echo 'Tailscale IPv4: unavailable (not connected or container inaccessible)'
+        field 'Tailscale IPv4' "${yellow}unavailable (not connected or container inaccessible)${reset}"
     fi
     printf '\n%sContainer status%s:\n' "$cyan" "$reset"
     compose ps || echo 'Container status unavailable; check Docker access.' >&2
