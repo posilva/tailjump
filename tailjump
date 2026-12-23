@@ -115,6 +115,22 @@ ssh_identity() {
     done
 }
 
+tailscale_state() {
+    status_json=$(compose exec -T tailscale tailscale status --json 2>/dev/null) || return 1
+    printf '%s\n' "$status_json" | awk -F '\"' '{for (i=1; i<=NF; i++) if ($i=="BackendState") {print $(i+2); exit}}'
+}
+
+port_status() {
+    if ! command -v nc >/dev/null 2>&1; then echo unknown
+    elif nc -z -w 1 127.0.0.1 "$TAILJUMP_PORT" >/dev/null 2>&1; then echo reachable
+    else echo unreachable; fi
+}
+
+dns_status() {
+    if compose exec -T tailscale nslookup -type=A -timeout=2 -retry=1 "$1" 127.0.0.1 >/dev/null 2>&1; then echo resolves
+    else echo unavailable; fi
+}
+
 info() {
     field() { printf '%s%s%s: %s\n' "$cyan" "$1" "$reset" "$2"; }
     if "$installed"; then app_version=$(cat "$APP/VERSION"); else app_version='development checkout'; fi
@@ -122,6 +138,12 @@ info() {
     field 'Configuration' "$CONFIG"
     field 'Device name' "$TAILJUMP_HOSTNAME"
     field 'Local SSH' "127.0.0.1:$TAILJUMP_PORT"
+    port=$(port_status)
+    case $port in
+        reachable) field 'SSH port' "${green}reachable${reset}" ;;
+        unreachable) field 'SSH port' "${yellow}not reachable from this host${reset}" ;;
+        *) field 'SSH port' "${yellow}unknown (nc unavailable)${reset}" ;;
+    esac
     field 'MagicDNS suffix' "${TAILJUMP_DNS_SUFFIX:-${yellow}not configured${reset}}"
     if [ -s "$CONFIG/authorized_keys" ]; then
         field 'SSH public key' "${green}configured${reset}"
@@ -133,10 +155,30 @@ info() {
     else
         field 'Tailscale version' "${yellow}unavailable (container not running or Docker inaccessible)${reset}"
     fi
+    state=$(tailscale_state || true)
+    case $state in
+        Running) field 'Tailscale connection' "${green}connected${reset}" ;;
+        '') field 'Tailscale connection' "${yellow}unknown (container or daemon unavailable)${reset}" ;;
+        *) field 'Tailscale connection' "${yellow}$state${reset}" ;;
+    esac
     if ts_ip=$(compose exec -T tailscale tailscale ip -4 2>/dev/null) && [ -n "$ts_ip" ]; then
         field 'Tailscale IPv4' "${green}${ts_ip}${reset}"
     else
         field 'Tailscale IPv4' "${yellow}unavailable (not connected or container inaccessible)${reset}"
+    fi
+    if [ "$state" = Running ]; then
+        if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then
+            result=$(dns_status "$TAILJUMP_HOSTNAME.$TAILJUMP_DNS_SUFFIX")
+            if [ "$result" = resolves ]; then field 'Tailnet DNS' "${green}resolves configured device name${reset}"
+            else field 'Tailnet DNS' "${yellow}unavailable (check device name and MagicDNS)${reset}"; fi
+        else
+            field 'Tailnet DNS' "${yellow}not checked (suffix not configured)${reset}"
+        fi
+        result=$(dns_status example.com)
+        if [ "$result" = resolves ]; then field 'Public DNS' "${green}resolves example.com${reset}"
+        else field 'Public DNS' "${yellow}unavailable${reset}"; fi
+    else
+        field 'DNS checks' "${yellow}not checked (Tailscale not connected)${reset}"
     fi
     printf '\n%sContainer status%s:\n' "$cyan" "$reset"
     compose ps || echo 'Container status unavailable; check Docker access.' >&2
@@ -147,13 +189,40 @@ doctor() {
     pass() { printf '%sPASS%s: %s\n' "$green" "$reset" "$*"; }
     warn() { printf '%sWARN%s: %s\n' "$yellow" "$reset" "$*"; }
     fail() { printf '%sFAIL%s: %s\n' "$red" "$reset" "$*"; }
-    if command -v docker >/dev/null 2>&1; then pass 'Docker CLI'; else fail 'Install Docker'; failed=1; fi
-    if docker info >/dev/null 2>&1; then pass 'Docker daemon'; else fail 'Start Docker and check daemon access'; failed=1; fi
-    if docker compose version >/dev/null 2>&1; then pass 'Docker Compose'; else fail 'Install Docker Compose'; failed=1; fi
+    docker_ready=true
+    if command -v docker >/dev/null 2>&1; then pass 'Docker CLI'; else fail 'Install Docker'; failed=1; docker_ready=false; fi
+    if docker info >/dev/null 2>&1; then pass 'Docker daemon'; else fail 'Start Docker and check daemon access'; failed=1; docker_ready=false; fi
+    if docker compose version >/dev/null 2>&1; then pass 'Docker Compose'; else fail 'Install Docker Compose'; failed=1; docker_ready=false; fi
     if command -v ssh >/dev/null 2>&1; then pass 'host SSH client'; else warn 'No host SSH client; use tailjump shell'; fi
     if [ -s "$CONFIG/authorized_keys" ]; then pass 'SSH public key configured'; else warn 'No public key; run tailjump ssh-setup or use tailjump shell'; fi
     if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then pass 'MagicDNS suffix configured'; else warn 'Set TAILJUMP_DNS_SUFFIX for short names'; fi
-    warn 'TUN, capabilities, image availability and port availability require a runtime check.'
+    port=$(port_status)
+    if [ "$port" = unknown ]; then
+        warn 'SSH port check unavailable (nc is not installed)'
+    elif [ "$port" = reachable ]; then
+        published=
+        if "$docker_ready"; then published=$(compose port tailscale 22 2>/dev/null || true); fi
+        if [ "$published" = "127.0.0.1:$TAILJUMP_PORT" ]; then pass 'SSH port is published and reachable'
+        else warn 'SSH port has a listener; verify it belongs to Tailjump'; fi
+    else
+        warn 'SSH port is not reachable; check availability when starting the container'
+    fi
+    if "$docker_ready"; then
+        state=$(tailscale_state || true)
+        case $state in
+            Running)
+                pass 'Tailscale is connected'
+                if [ -n "$TAILJUMP_DNS_SUFFIX" ]; then
+                    if [ "$(dns_status "$TAILJUMP_HOSTNAME.$TAILJUMP_DNS_SUFFIX")" = resolves ]; then pass 'Tailnet DNS resolves the configured device name'
+                    else warn 'Tailnet DNS lookup failed; check MagicDNS and the device name'; fi
+                fi
+                if [ "$(dns_status example.com)" = resolves ]; then pass 'Public DNS resolves example.com'
+                else warn 'Public DNS lookup failed; check Docker DNS'; fi ;;
+            '') warn 'Tailscale connection unknown; start the container and check status' ;;
+            *) warn "Tailscale is not connected: $state" ;;
+        esac
+    fi
+    warn 'TUN, capabilities and image availability require a container runtime check.'
     echo "Configuration: $CONFIG"
     return "$failed"
 }

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Run `tailjump doctor`, `tailjump status`, and `tailjump logs --tail 50` first. Remove authentication URLs and other sensitive information before sharing logs. From a checkout, use `./tailjump` in these commands.
+Run `tailjump doctor`, `tailjump info`, and `tailjump logs --tail 50` first. DNS checks use the configured device name, which can differ if the device was renamed in Tailscale. Remove authentication URLs and other sensitive information before sharing logs. From a checkout, use `./tailjump` in these commands.
 
 ## Container won't start
 
