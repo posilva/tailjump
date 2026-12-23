@@ -20,7 +20,7 @@ tailjump up
 tailjump ssh
 ```
 
-Setup creates or reuses `~/.ssh/tailjump_ed25519` and adds its public key to `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/authorized_keys`. It never needs you to copy a private key into Tailjump. Check `tailjump logs --tail 50` for the server's reason if login still fails. Compare `ssh-keygen -lf ~/.ssh/tailjump_ed25519.pub` with `ssh-keygen -lf "${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/authorized_keys"`; the fingerprints should match an authorized key. If the private key is passphrase-protected, enter its passphrase when prompted. `tailjump shell` is available without host SSH authentication.
+Setup checks whether the running server has the current authorized keys. It creates or reuses `~/.ssh/tailjump_ed25519` and adds its public key to `${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/authorized_keys`. It never needs you to copy a private key into Tailjump. Check `tailjump logs --tail 50` for the server's reason if login still fails. Compare `ssh-keygen -lf ~/.ssh/tailjump_ed25519.pub` with `ssh-keygen -lf "${XDG_CONFIG_HOME:-$HOME/.config}/tailjump/authorized_keys"`; the fingerprints should match an authorized key. If the private key is passphrase-protected, enter its passphrase when prompted. `tailjump shell` is available without host SSH authentication.
 
 ## SSH: remote host identification changed
 

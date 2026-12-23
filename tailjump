@@ -95,8 +95,11 @@ ssh_setup() {
         echo "Added public key to $authorized"
     fi
     repair_host_key
-    if [ "${key_added:-false}" = true ]; then echo 'Run tailjump up to apply the authorized key, then tailjump ssh.'
-    else echo 'Run tailjump ssh to connect.'; fi
+    if compose exec -T tailscale sh -c 'test -f /etc/ssh/authorized_keys/tailjump && cmp -s /tailjump-config/authorized_keys /etc/ssh/authorized_keys/tailjump' >/dev/null 2>&1; then
+        echo 'Running server has the current authorized keys. Run tailjump ssh to connect.'
+    else
+        echo 'Run tailjump up to start the container or apply the authorized keys, then tailjump ssh.'
+    fi
 }
 ssh_identity() {
     [ -f "$CONFIG/authorized_keys" ] || return 0
