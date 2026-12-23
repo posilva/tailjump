@@ -274,8 +274,73 @@ doctor() {
 cmd=${1:-help}
 [ "$#" -eq 0 ] || shift
 case $cmd in
-    help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|tailscale|shell|jump|proxy|ssh|ssh-setup|version|update|uninstall}' ;;
+    help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|tailscale|shell|jump|proxy|ssh|ssh-setup|completion|version|update|uninstall}' ;;
     version) if "$installed"; then cat "$APP/VERSION"; else echo 'development checkout'; fi ;;
+    completion)
+        [ "$#" -eq 1 ] || { echo 'Usage: tailjump completion bash|zsh' >&2; exit 2; }
+        case $1 in
+            zsh)
+                cat <<'EOF_ZSH'
+_tailjump_complete() {
+    local -a subcommands devices
+    subcommands=(
+        'help:Show help' 'doctor:Check prerequisites' 'info:Show connection information'
+        'up:Start Tailjump' 'down:Stop Tailjump' 'status:Show container status'
+        'logs:Show logs' 'login:Authenticate Tailscale' 'tailscale:Run Tailscale CLI'
+        'shell:Open a shell' 'jump:Connect from the jump box' 'proxy:Connect through ProxyJump'
+        'ssh:SSH to the jump box' 'ssh-setup:Configure SSH' 'completion:Show shell completion'
+        'version:Show version' 'update:Review updates' 'uninstall:Remove the application'
+    )
+    if (( CURRENT == 2 )); then
+        _describe 'Tailjump command' subcommands
+        return
+    fi
+    case "$words[2]" in
+        jump|proxy)
+            if [[ "$PREFIX" == -* ]]; then compadd -- -X -p -i -v; return; fi
+            devices=("${(@f)$("$words[1]" tailscale status 2>/dev/null | awk '$1 ~ /^[0-9a-fA-F:.]+$/ && $2 ~ /^[A-Za-z0-9][A-Za-z0-9.-]*$/ {print $2; print $1}')}")
+            [[ "$PREFIX" == *@* ]] && compset -P '*@'
+            compadd -a devices ;;
+        up) compadd -- --pull ;;
+        update) compadd -- --list --version ;;
+        logs) compadd -- -f --tail ;;
+        completion) compadd -- bash zsh ;;
+    esac
+}
+(( $+functions[compdef] )) || { autoload -Uz compinit; compinit; }
+compdef _tailjump_complete tailjump
+EOF_ZSH
+                ;;
+            bash)
+                cat <<'EOF_BASH'
+_tailjump_complete() {
+    local cur cmd names userprefix hostprefix
+    cur=${COMP_WORDS[COMP_CWORD]}
+    cmd=${COMP_WORDS[1]}
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W 'help doctor info up down status logs login tailscale shell jump proxy ssh ssh-setup completion version update uninstall' -- "$cur") )
+        return
+    fi
+    case "$cmd" in
+        jump|proxy)
+            if [[ $cur == -* ]]; then COMPREPLY=( $(compgen -W '-X -p -i -v' -- "$cur") ); return; fi
+            names=$("${COMP_WORDS[0]}" tailscale status 2>/dev/null | awk '$1 ~ /^[0-9a-fA-F:.]+$/ && $2 ~ /^[A-Za-z0-9][A-Za-z0-9.-]*$/ {print $2; print $1}')
+            case $cur in
+                *@*) userprefix=${cur%@*}@; hostprefix=${cur##*@} ;;
+                *) userprefix=; hostprefix=$cur ;;
+            esac
+            COMPREPLY=( $(compgen -P "$userprefix" -W "$names" -- "$hostprefix") ) ;;
+        up) COMPREPLY=( $(compgen -W '--pull' -- "$cur") ) ;;
+        update) COMPREPLY=( $(compgen -W '--list --version' -- "$cur") ) ;;
+        logs) COMPREPLY=( $(compgen -W '-f --tail' -- "$cur") ) ;;
+        completion) COMPREPLY=( $(compgen -W 'bash zsh' -- "$cur") ) ;;
+    esac
+}
+complete -F _tailjump_complete tailjump
+EOF_BASH
+                ;;
+            *) echo 'Usage: tailjump completion bash|zsh' >&2; exit 2 ;;
+        esac ;;
     update|uninstall)
         if ! "$installed"; then
             if [ "$cmd" = update ] && [ "$#" -eq 1 ] && [ "$1" = --list ]; then

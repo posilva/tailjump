@@ -10,6 +10,19 @@ After login, Tailjump detects the MagicDNS suffix and saves it if the setting is
 
 From a checkout, run `./tailjump` instead. Existing checkout `config/` settings are copied to the XDG location on the next `up` or `ssh-setup` if that location doesn't already exist.
 
+## Shell completion
+
+Tailjump can complete commands, common options and device names visible in `tailjump tailscale status`. Enable it for the current shell:
+
+```sh
+# zsh
+eval "$(tailjump completion zsh)"
+# Bash: use this instead
+eval "$(tailjump completion bash)"
+```
+
+For future shells, add the appropriate line to `~/.zshrc` or `~/.bashrc` after adding Tailjump to PATH. The installer does not change shell startup files. Device completion requires the container to be running and connected.
+
 ## SSH access
 
 `tailjump jump user@hostname` runs the SSH client inside the jump box and accepts normal SSH options. Use a short name, a full MagicDNS name or a Tailscale IP. Devices shared from another tailnet may require their full names. Tailnet DNS uses Tailscale's resolver; other names use Docker's configured DNS.
