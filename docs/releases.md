@@ -1,3 +1,3 @@
 # Release preparation
 
-Run `python3 scripts/package.py v1.2.3` to produce `dist/v1.2.3/tailjump.tar.gz` and `tailjump.tar.gz.sha256`. The archive includes all files required for the CLI and Compose build. Publish both assets on the matching GitHub release only after a repository exists and publishing is authorized. Publish or communicate the checksum through a separately trusted channel; the accompanying checksum alone cannot authenticate the archive. Review release notes and any migration requirements before updating. No automatic data migrations are performed.
+Run `scripts/package.sh v1.2.3` to produce a release archive and SHA-256 checksum under `dist/v1.2.3/`. Publishing is optional; the installer downloads individual files from a GitHub commit. A checksum from the same source does not independently establish authenticity. Review migration requirements before updating; no automatic data migrations are performed.
