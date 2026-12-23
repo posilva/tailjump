@@ -87,6 +87,11 @@ for name in tailjump compose.yaml Dockerfile config.example scripts/entrypoint.s
     [ -s "$stage/$name" ] || { echo "Empty application file: $name" >&2; exit 1; }
 done
 for name in tailjump scripts/entrypoint.sh scripts/install.sh; do sh -n "$stage/$name"; done
+mkdir -p -m 700 "$CONFIG"
+if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
+    (umask 077; set -C; cat "$stage/config.example" > "$CONFIG/settings")
+    echo "Created $CONFIG/settings; set TAILJUMP_DNS_SUFFIX for hostnames."
+fi
 printf '%s (%s)\n' "$version" "$revision" > "$stage/VERSION"
 printf '%s\n' "$source_url" > "$stage/RELEASE_SOURCE"
 chmod 755 "$stage/tailjump" "$stage/scripts/entrypoint.sh" "$stage/scripts/install.sh"

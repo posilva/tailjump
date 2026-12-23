@@ -115,6 +115,14 @@ case $cmd in
                 *) CONFIG=$APP/config ;;
             esac
         fi
+        case $cmd in
+            up|ssh-setup)
+                mkdir -p -m 700 "$CONFIG"
+                if [ ! -e "$CONFIG/settings" ] && [ ! -L "$CONFIG/settings" ]; then
+                    (umask 077; set -C; cat "$APP/config.example" > "$CONFIG/settings")
+                    echo "Created $CONFIG/settings; set TAILJUMP_DNS_SUFFIX for hostnames."
+                fi ;;
+        esac
         settings
         case $cmd in
             doctor) doctor ;;

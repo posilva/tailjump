@@ -1,4 +1,4 @@
-# Copy to config/settings (checkout) or ~/.config/tailjump/settings (install).
+# Tailjump creates settings in ${XDG_CONFIG_HOME:-$HOME/.config}/tailjump.
 TAILJUMP_HOSTNAME=tailjump
 TAILJUMP_PORT=2222
 # Find this in the Tailscale admin console DNS page. Do not include a leading dot.
