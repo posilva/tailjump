@@ -22,6 +22,19 @@ To SSH into the jump box from your host, run `tailjump ssh-setup`, `tailjump up`
 
 The SSH server may also be reachable from permitted tailnet devices and, depending on Docker configuration, other Docker networks. Binding the published host port to loopback is not a substitute for authentication or network policy.
 
+## SSH ProxyJump and X11
+
+`tailjump proxy user@hostname` uses the host SSH client with Tailjump as a ProxyJump. Host SSH configuration and host keys apply to the destination, and the host must have credentials accepted by both the jump box and destination. If you use the dedicated Tailjump key, load it into your host agent first:
+
+```sh
+ssh-add ~/.ssh/tailjump_ed25519
+tailjump proxy -X user@hostname
+```
+
+`-X` requests X11 forwarding. On macOS, install and run XQuartz; Linux needs an X server or Xwayland, and Windows users need an X server accessible from WSL. The destination SSH server must allow X11 forwarding and have `xauth`. Once connected, launch an X11 application on the destination. The jump box needs SSH TCP forwarding enabled; its default configuration permits it. `tailjump jump` and Docker shell sessions do not forward the host display.
+
+X11 forwarding gives the remote application access to your local display. Use it only with trusted destinations and verify SSH host fingerprints. Do not use trusted forwarding (`-Y`) unless you understand and accept the additional access it grants.
+
 ## Lifecycle and data
 
 `tailjump up` retains an unchanged running container; `tailjump up --pull` checks for a newer stable Tailscale image. `tailjump down` removes the container but retains the Tailscale identity, SSH server host keys and jump-box home. Volumes can contain sensitive data; protect their access and backups. Packages installed interactively disappear on recreation, so extend the Dockerfile for extra tools.

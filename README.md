@@ -7,6 +7,7 @@ An SSH jump box for your Tailscale network, running in one Docker container.
 ## Features
 
 - Connect to tailnet devices by hostname or IP, without a host SSH client.
+- Use host SSH ProxyJump for features such as X11 forwarding.
 - Automatically configure the MagicDNS suffix after login when available.
 - Keep Tailscale identity, SSH host keys and home data across restarts.
 - Check the connection, DNS and local SSH port, and run Tailscale commands.
@@ -31,7 +32,7 @@ tailjump login                 # authenticate in your browser
 tailjump jump user@hostname    # or use a Tailscale IP
 ```
 
-The destination needs SSH credentials available inside the jump box. `tailjump jump` does not forward your host SSH agent. You can also enter with `tailjump shell`, or configure local SSH with `tailjump ssh-setup`, `tailjump up`, and `tailjump ssh`.
+The destination needs SSH credentials available inside the jump box. For host SSH and X11 forwarding, use `tailjump proxy -X user@hostname` ([setup](docs/usage.md#ssh-proxyjump-and-x11)). `tailjump jump` does not forward your host SSH agent. You can also enter with `tailjump shell`, or configure local SSH with `tailjump ssh-setup`, `tailjump up`, and `tailjump ssh`.
 
 ## Everyday commands
 
