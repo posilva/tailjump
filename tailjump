@@ -112,6 +112,28 @@ ssh_identity() {
     done
 }
 
+info() {
+    if "$installed"; then app_version=$(cat "$APP/VERSION"); else app_version='development checkout'; fi
+    printf '%sTailjump%s: %s\n' "$cyan" "$reset" "$app_version"
+    printf 'Configuration: %s\n' "$CONFIG"
+    printf 'Device name: %s\n' "$TAILJUMP_HOSTNAME"
+    printf 'Local SSH: 127.0.0.1:%s\n' "$TAILJUMP_PORT"
+    printf 'MagicDNS suffix: %s\n' "${TAILJUMP_DNS_SUFFIX:-not configured}"
+    if [ -s "$CONFIG/authorized_keys" ]; then echo 'SSH public key: configured'; else echo 'SSH public key: not configured'; fi
+    if ts_version=$(compose exec -T tailscale tailscale version 2>/dev/null); then
+        printf 'Tailscale version: %s\n' "$(printf '%s\n' "$ts_version" | sed -n '1p')"
+    else
+        echo 'Tailscale version: unavailable (container not running or Docker inaccessible)'
+    fi
+    if ts_ip=$(compose exec -T tailscale tailscale ip -4 2>/dev/null) && [ -n "$ts_ip" ]; then
+        printf 'Tailscale IPv4: %s\n' "$ts_ip"
+    else
+        echo 'Tailscale IPv4: unavailable (not connected or container inaccessible)'
+    fi
+    printf '\n%sContainer status%s:\n' "$cyan" "$reset"
+    compose ps || echo 'Container status unavailable; check Docker access.' >&2
+}
+
 doctor() {
     failed=0
     pass() { printf '%sPASS%s: %s\n' "$green" "$reset" "$*"; }
@@ -131,7 +153,7 @@ doctor() {
 cmd=${1:-help}
 [ "$#" -eq 0 ] || shift
 case $cmd in
-    help|-h|--help) echo 'Usage: tailjump {help|doctor|up|down|status|logs|login|shell|jump|ssh|ssh-setup|version|update|uninstall}' ;;
+    help|-h|--help) echo 'Usage: tailjump {help|doctor|info|up|down|status|logs|login|shell|jump|ssh|ssh-setup|version|update|uninstall}' ;;
     version) if "$installed"; then cat "$APP/VERSION"; else echo 'development checkout'; fi ;;
     update|uninstall)
         if ! "$installed"; then echo 'Checkout mode: update with Git; uninstall does not remove checkouts.' >&2; exit 1; fi
@@ -159,10 +181,16 @@ case $cmd in
         settings
         case $cmd in
             doctor) doctor ;;
+            info) info ;;
             ssh-setup) ssh_setup ;;
             up)
                 mkdir -p "$CONFIG"
                 { echo 'nameserver 100.100.100.100'; [ -z "$TAILJUMP_DNS_SUFFIX" ] || echo "search $TAILJUMP_DNS_SUFFIX"; } > "$CONFIG/resolv.conf"
+                if [ "${1:-}" = --pull ]; then
+                    shift
+                    echo 'Refreshing the Tailscale base image.'
+                    compose build --pull
+                fi
                 printf '%s%s%s\n' "$cyan" 'Starting Tailjump. For first login run: tailjump login' "$reset"
                 [ -s "$CONFIG/authorized_keys" ] || echo 'No authorized key; use tailjump ssh-setup or tailjump shell.'
                 compose up -d --build --force-recreate --remove-orphans "$@" ;;

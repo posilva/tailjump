@@ -53,15 +53,17 @@ Setup removes stale local host keys only after verifying the running container a
 ## Manage and troubleshoot
 
 ```sh
+tailjump info         # settings, Tailscale version, IP and container status
 tailjump status
 tailjump logs         # add -f to follow
 tailjump down         # removes container, keeps volumes
 tailjump up           # rebuild and restart
+tailjump up --pull    # refresh the stable Tailscale image
 tailjump update       # review changes and confirm before updating
 tailjump uninstall    # remove application and command; configuration and volumes remain
 ```
 
-To update the Tailscale base image from a checkout, run `TAILJUMP_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tailjump" docker compose build --pull`, then `./tailjump up`. Equivalent Compose commands include `docker compose ps`, `docker compose logs`, and `docker compose exec --user tailjump -e HOME=/home/tailjump tailscale sh -l`; export `TAILJUMP_CONFIG_DIR` and the settings first.
+`tailjump up --pull` rebuilds with the current stable Tailscale image and retains all volumes. Equivalent Compose commands include `docker compose ps`, `docker compose logs`, and `docker compose exec --user tailjump -e HOME=/home/tailjump tailscale sh -l`; export `TAILJUMP_CONFIG_DIR` and the settings first.
 
 Output uses color in supported terminals; set `NO_COLOR` to disable it. See the [troubleshooting guide](docs/troubleshooting.md) for Docker, login, SSH, DNS and update problems.
 
