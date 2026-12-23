@@ -52,9 +52,19 @@ if [ "$action" = update ] && [ "$source_url" = "$DEFAULT_SOURCE" ] && [ -f "$DAT
 fi
 revision=$version
 if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
-    revision=$(curl -fsSL -H 'User-Agent: tailjump-installer' "https://api.github.com/repos/posilva/tailjump/commits/$version" | sed -n 's/^[[:space:]]*"sha": "\([0-9a-f]*\)".*/\1/p' | head -n 1)
-    case $revision in *[!0-9a-f]*|'') echo 'Could not resolve GitHub version' >&2; exit 1 ;; esac
-    [ "${#revision}" -eq 40 ] || { echo 'Invalid GitHub commit SHA' >&2; exit 1; }
+    case $version in
+        *[!0-9a-f]*|'') pinned=false ;;
+        *) if [ "${#version}" -eq 40 ]; then pinned=true; else pinned=false; fi ;;
+    esac
+    if ! "$pinned"; then
+        metadata=$(curl -fsSL -H 'User-Agent: tailjump-installer' "https://api.github.com/repos/posilva/tailjump/commits/$version") || {
+            echo "Could not look up $version on GitHub. Check the reference, network access and GitHub API rate limit." >&2
+            exit 1
+        }
+        revision=$(printf '%s\n' "$metadata" | awk -F '\"' '{for (i=1; i<=NF; i++) if ($i=="sha") {print $(i+2); exit}}')
+        case $revision in *[!0-9a-f]*|'') echo 'GitHub returned an invalid commit SHA' >&2; exit 1 ;; esac
+        [ "${#revision}" -eq 40 ] || { echo 'GitHub returned an invalid commit SHA' >&2; exit 1; }
+    fi
 fi
 echo "Installing $version ($revision) to $DATA; configuration and volumes are preserved."
 mkdir -p "$DATA/releases" "$BIN"
