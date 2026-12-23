@@ -57,7 +57,7 @@ if [ "$source_url" = "$DEFAULT_SOURCE" ]; then
         *) if [ "${#version}" -eq 40 ]; then pinned=true; else pinned=false; fi ;;
     esac
     if ! "$pinned"; then
-        metadata=$(curl -fsSL -H 'User-Agent: tailjump-installer' "https://api.github.com/repos/posilva/tailjump/commits/$version") || {
+        metadata=$(curl -fsSL -H 'User-Agent: tailjump-installer' -H 'Cache-Control: no-cache' "https://api.github.com/repos/posilva/tailjump/commits/$version?tailjump=$(date +%s)") || {
             echo "Could not look up $version on GitHub. Check the reference, network access and GitHub API rate limit." >&2
             exit 1
         }
