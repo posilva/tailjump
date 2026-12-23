@@ -36,12 +36,12 @@ Inside the jump box, connect with `ssh user@hostname`, a full MagicDNS name or a
 For host SSH access:
 
 ```sh
-tailjump ssh-setup   # create or reuse a host key; choose a passphrase
+tailjump ssh-setup   # set up your key and check saved host keys
 tailjump up          # apply the public key
 tailjump ssh         # verify the server fingerprint on first connection
 ```
 
-The private key stays on the host. `tailjump ssh` forwards your SSH agent: a process with access to the forwarded socket can request signatures during the session. Check loaded keys with `ssh-add -l`. Never disable host-key verification. The server may also be reachable from permitted tailnet devices or Docker networks; loopback port binding is not a substitute for authentication or network policy.
+Setup removes stale local host keys only after verifying the running container against the SSH port; confirm the new fingerprint when connecting. The private key stays on the host. `tailjump ssh` forwards your SSH agent: a process with access to the forwarded socket can request signatures during the session. Check loaded keys with `ssh-add -l`. Never disable host-key verification. The server may also be reachable from permitted tailnet devices or Docker networks; loopback port binding is not a substitute for authentication or network policy.
 
 ## Manage and troubleshoot
 

@@ -42,6 +42,28 @@ settings() {
 }
 compose() { docker compose --project-name tailjump -f "$APP/compose.yaml" "$@"; }
 
+repair_host_key() {
+    if [ "$TAILJUMP_PORT" = 22 ]; then host=127.0.0.1; else host="[127.0.0.1]:$TAILJUMP_PORT"; fi
+    known=$(ssh-keygen -F "$host" 2>/dev/null || true)
+    [ -n "$known" ] || { echo 'No saved local SSH host key to repair.'; return; }
+    if ! command -v ssh-keyscan >/dev/null 2>&1; then echo 'Host-key check skipped: ssh-keyscan is unavailable.'; return; fi
+    ed=$(compose exec -T tailscale cat /etc/ssh/host-keys/ssh_host_ed25519_key.pub 2>/dev/null | awk 'NR==1 && $1=="ssh-ed25519" {print $2}' || true)
+    rsa=$(compose exec -T tailscale cat /etc/ssh/host-keys/ssh_host_rsa_key.pub 2>/dev/null | awk 'NR==1 && $1=="ssh-rsa" {print $2}' || true)
+    if [ -z "$ed" ] || [ -z "$rsa" ]; then echo 'Host-key check skipped: running Tailjump keys are unavailable.'; return; fi
+    scanned=$(ssh-keyscan -T 3 -t ed25519 -p "$TAILJUMP_PORT" 127.0.0.1 2>/dev/null | awk '$2=="ssh-ed25519" {print $3; exit}' || true)
+    if [ "$scanned" != "$ed" ]; then echo 'Host-key repair skipped: SSH port does not match the running Tailjump container.' >&2; return; fi
+    if printf '%s\n' "$known" | awk -v ed="$ed" -v rsa="$rsa" '
+        /^#/ {next}
+        {for (i=2; i<NF; i++) if ($i ~ /^(ssh-(ed25519|rsa)|ecdsa-sha2-)/ && $(i+1)!=ed && $(i+1)!=rsa) stale=1}
+        END {exit !stale}'
+    then
+        ssh-keygen -R "$host"
+        echo 'Removed stale host keys after verifying the running container. Confirm its fingerprint on the next connection.'
+    else
+        echo 'Saved SSH host keys match the running Tailjump container.'
+    fi
+}
+
 ssh_setup() {
     key=$HOME/.ssh/tailjump_ed25519
     mkdir -p -m 700 "$HOME/.ssh" "$CONFIG"
@@ -66,7 +88,9 @@ ssh_setup() {
         cat "$key.pub" >> "$authorized"
         echo "Added public key to $authorized"
     fi
-    echo 'Run tailjump up to apply the authorized keys, then tailjump ssh.'
+    repair_host_key
+    if [ "${key_added:-false}" = true ]; then echo 'Run tailjump up to apply the authorized key, then tailjump ssh.'
+    else echo 'Run tailjump ssh to connect.'; fi
 }
 ssh_identity() {
     [ -f "$CONFIG/authorized_keys" ] || return 0
