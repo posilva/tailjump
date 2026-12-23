@@ -201,7 +201,12 @@ case $cmd in
                 fi
                 printf '%s%s%s\n' "$cyan" 'Starting Tailjump. For first login run: tailjump login' "$reset"
                 [ -s "$CONFIG/authorized_keys" ] || echo 'No authorized key; use tailjump ssh-setup or tailjump shell.'
-                compose up -d --build --force-recreate --remove-orphans "$@" ;;
+                running=$(compose ps --status running -q tailscale 2>/dev/null || true)
+                if [ -n "$running" ] && ! compose exec -T tailscale sh -c 'if [ -f /tailjump-config/authorized_keys ]; then cmp -s /tailjump-config/authorized_keys /etc/ssh/authorized_keys/tailjump; else [ ! -e /etc/ssh/authorized_keys/tailjump ]; fi' >/dev/null 2>&1; then
+                    echo 'SSH authorization changed; recreating the container.'
+                    set -- --force-recreate "$@"
+                fi
+                compose up -d --build --remove-orphans "$@" ;;
             down) compose down "$@" ;;
             status) compose ps "$@" ;;
             logs) compose logs "$@" ;;

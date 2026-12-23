@@ -58,13 +58,13 @@ tailjump tailscale status  # run Tailscale CLI commands in the container
 tailjump status
 tailjump logs         # add -f to follow
 tailjump down         # removes container, keeps volumes
-tailjump up           # rebuild and restart
+tailjump up           # start or apply changes
 tailjump up --pull    # refresh the stable Tailscale image
 tailjump update       # review changes and confirm before updating
 tailjump uninstall    # remove application and command; configuration and volumes remain
 ```
 
-`tailjump up --pull` rebuilds with the current stable Tailscale image and retains all volumes. Equivalent Compose commands include `docker compose ps`, `docker compose logs`, and `docker compose exec --user tailjump -e HOME=/home/tailjump tailscale sh -l`; export `TAILJUMP_CONFIG_DIR` and the settings first.
+`tailjump up` retains an unchanged running container; `tailjump up --pull` checks for a newer stable Tailscale image. Both retain all volumes. Equivalent Compose commands include `docker compose ps`, `docker compose logs`, and `docker compose exec --user tailjump -e HOME=/home/tailjump tailscale sh -l`; export `TAILJUMP_CONFIG_DIR` and the settings first.
 
 Output uses color in supported terminals; set `NO_COLOR` to disable it. See the [troubleshooting guide](docs/troubleshooting.md) for Docker, login, SSH, DNS and update problems.
 
